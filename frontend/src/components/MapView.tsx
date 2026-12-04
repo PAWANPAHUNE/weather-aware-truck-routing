@@ -1,7 +1,8 @@
-import { LngLatBounds, Map as MapLibre, NavigationControl, Popup, setWorkerUrl } from "maplibre-gl";
+import { LngLatBounds, Map as MapLibre, NavigationControl, Popup, setWorkerUrl, type LngLatLike } from "maplibre-gl";
 import workerUrl from "maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url";
 import { useEffect, useRef, useState } from "react";
-import type { Checkpoint, Plan } from "../lib/types";
+import { singlePopup } from "../lib/singlePopup";
+import type { Checkpoint, Plan, Route } from "../lib/types";
 import { addLayers, showHeat, showHour, showRoutes } from "./mapLayers";
 import { popupContent } from "./popup";
 import { addRouteLabels, openRoutePopup } from "./routeLabels";
@@ -32,6 +33,12 @@ export function MapView(props: Props) {
   const mapRef = useRef<MapLibre | null>(null);
   const latest = useRef(props);
   latest.current = props;
+  const popups = useRef(singlePopup()).current;
+  const pickRoute = (route: Route, at: LngLatLike) => {
+    const recommended = route.id === latest.current.plan?.recommended_id;
+    popups.show(openRoutePopup(mapRef.current!, route, at, recommended));
+    latest.current.onSelect(route.id);
+  };
   const [ready, setReady] = useState(false);
   const [failed, setFailed] = useState(false);
 
@@ -52,11 +59,8 @@ export function MapView(props: Props) {
     });
     map.on("click", "routes", (event) => {
       if (map.queryRenderedFeatures(event.point, { layers: ["checkpoints"] }).length) return;
-      const { plan: current, onSelect } = latest.current;
-      const route = current?.routes.find((r) => r.id === event.features![0].properties.id);
-      if (!route) return;
-      openRoutePopup(map, route, event.lngLat, route.id === current!.recommended_id);
-      onSelect(route.id);
+      const route = latest.current.plan?.routes.find((r) => r.id === event.features![0].properties.id);
+      if (route) pickRoute(route, event.lngLat);
     });
     for (const layer of ["routes", "checkpoints"]) {
       map.on("mouseenter", layer, () => (map.getCanvas().style.cursor = "pointer"));
@@ -72,6 +76,7 @@ export function MapView(props: Props) {
     if (!ready) return;
     const map = mapRef.current!;
     showHeat(map, plan);
+    popups.clear(); // popups describe the previous trip
     if (!plan) return;
     const bounds = new LngLatBounds();
     plan.routes.forEach((r) => r.geometry.forEach((c) => bounds.extend(c)));
@@ -89,7 +94,7 @@ export function MapView(props: Props) {
 
   useEffect(() => {
     if (!ready || !plan) return;
-    return addRouteLabels(mapRef.current!, plan, selectedId, (id) => latest.current.onSelect(id));
+    return addRouteLabels(mapRef.current!, plan, selectedId, pickRoute);
   }, [ready, plan, selectedId]);
 
   useEffect(() => {
@@ -100,6 +105,7 @@ export function MapView(props: Props) {
       .setLngLat(at)
       .setDOMContent(popupContent(focus.routeId, focus.checkpoint))
       .addTo(map);
+    popups.show(popup);
     if (!map.getBounds().contains(at)) map.easeTo({ center: at });
     return () => void popup.remove();
   }, [ready, focus]);

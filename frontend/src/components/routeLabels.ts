@@ -10,8 +10,7 @@ export function openRoutePopup(map: MapLibre, route: Route, at: LngLatLike, reco
 }
 
 /** Adds an A/B/C button on every route; returns a function that removes them. */
-export function addRouteLabels(map: MapLibre, plan: Plan, selectedId: string, onSelect: (id: string) => void) {
-  let popup: Popup | null = null;
+export function addRouteLabels(map: MapLibre, plan: Plan, selectedId: string, onPick: (route: Route, at: LngLatLike) => void) {
   const markers = plan.routes.map((route, i) => {
     const recommended = route.id === plan.recommended_id;
     const at = route.geometry[Math.floor(route.geometry.length * LABEL_POSITIONS[i % LABEL_POSITIONS.length])];
@@ -22,9 +21,7 @@ export function addRouteLabels(map: MapLibre, plan: Plan, selectedId: string, on
     element.setAttribute("aria-label", `Route ${route.id}${recommended ? ", recommended" : ""}`);
     element.addEventListener("click", (event) => {
       event.stopPropagation();
-      popup?.remove();
-      popup = openRoutePopup(map, route, at, recommended);
-      onSelect(route.id);
+      onPick(route, at);
     });
     return new Marker({ element }).setLngLat(at).addTo(map);
   });
