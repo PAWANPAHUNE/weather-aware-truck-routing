@@ -2,7 +2,8 @@ from datetime import UTC, datetime
 
 import pytest
 
-from planner.clients.errors import UpstreamError
+from planner.clients.errors import UpstreamError, UpstreamRateLimited
+from planner.clients.http import request_json
 from planner.clients.weather import CACHE_SECONDS, LOCATION_BUDGET, WeatherClient, cell_of, choose_grid
 from tests.fakes import FakeResponse, FakeSession, fixture
 
@@ -85,3 +86,14 @@ def test_cached_forecasts_expire():
     now[0] = CACHE_SECONDS + 1
     client.hourly([(32.8, -96.8)], START, END)
     assert len(session.calls) == 2
+
+
+def test_rate_limit_message_carries_the_providers_reason():
+    body = {"error": True, "reason": "Daily API request limit exceeded. Please try again tomorrow."}
+    with pytest.raises(UpstreamRateLimited, match="Daily API request limit exceeded"):
+        request_json(FakeSession(lambda *_: FakeResponse(body, 429)), "weather", "GET", "https://example.test")
+
+
+def test_rate_limit_without_a_readable_body_is_still_a_rate_limit():
+    with pytest.raises(UpstreamRateLimited, match="rate limit"):
+        request_json(FakeSession(lambda *_: FakeResponse("<html>", 429)), "weather", "GET", "https://example.test")
