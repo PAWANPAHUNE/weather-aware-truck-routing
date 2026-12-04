@@ -7,10 +7,10 @@ from django.core.cache import cache
 from rest_framework.decorators import api_view, throttle_classes
 from rest_framework.response import Response
 
-from planner.clients.errors import NoRouteError, UpstreamError
+from planner.clients.errors import InvalidForecast, NoRouteError, UpstreamError, WeatherNeeded
 from planner.clients.geocoding import Geocoder
 from planner.clients.routing import Router
-from planner.clients.weather import WeatherClient
+from planner.clients.weather import BrowserForecast, WeatherClient
 from planner.serializers import PlanSerializer
 from planner.services.plan import TripRequest, TripTooLate, build_plan
 
@@ -57,9 +57,10 @@ def plan(request):
     serializer = PlanSerializer(data=request.data)
     if not serializer.is_valid():
         return Response({"error": _first_message(serializer.errors)}, status=400)
-    data = serializer.validated_data
+    data = dict(serializer.validated_data)
+    relayed = data.pop("weather", None)
     key = "plan:" + hashlib.sha256(json.dumps(data, sort_keys=True, default=str).encode()).hexdigest()
-    if (cached := cache.get(key)) is not None:
+    if relayed is None and (cached := cache.get(key)) is not None:
         return Response(cached)
     trip = TripRequest(
         (data["origin"]["lat"], data["origin"]["lon"]),
@@ -68,13 +69,20 @@ def plan(request):
         data["load_lb"],
         data["interval_miles"],
     )
+    if relayed is None:
+        weather = WeatherClient(_session, _weather_cache)
+    else:
+        weather = BrowserForecast({item["url"]: item["body"] for item in relayed})
     try:
-        result = build_plan(trip, Router(_session), WeatherClient(_session, _weather_cache))
-    except TripTooLate as error:
+        result = build_plan(trip, Router(_session), weather)
+    except WeatherNeeded as needed:
+        return Response({"error": str(needed), "weather_urls": needed.urls}, status=409)
+    except (TripTooLate, InvalidForecast) as error:
         return Response({"error": str(error)}, status=400)
     except NoRouteError as error:
         return Response({"error": str(error)}, status=422)
     except UpstreamError as error:
         return Response({"error": str(error)}, status=502)
-    cache.set(key, result, PLAN_CACHE_SECONDS)
+    if relayed is None:
+        cache.set(key, result, PLAN_CACHE_SECONDS)
     return Response(result)

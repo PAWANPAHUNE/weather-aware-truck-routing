@@ -29,6 +29,8 @@ Tests: `cd backend && pytest --cov=planner` and `cd frontend && npm test`. Tests
 2. **Checkpoints.** Every 10, 25 or 50 miles plus the destination. ETAs come from the router's
    per-segment times, not an average speed.
 3. **Weather.** Open-Meteo hourly forecast, fetched in batches for a grid of cells and cached.
+   If Open-Meteo refuses the server (see Limitations), the browser fetches the same forecasts and
+   the server builds the plan from them.
 4. **Risk.** Each checkpoint takes its worst condition. Load rules can only raise a level.
    The heatmap colours each corridor cell with the same load-adjusted levels.
 5. **Recommendation.** Compared one tier at a time (below).
@@ -48,7 +50,7 @@ frontend/src/              React app, MapLibre map
 |---|---|
 | `GET /api/health` | Liveness; the web app calls it on load to wake a sleeping server |
 | `GET /api/geocode?q=` | Place suggestions |
-| `POST /api/plan` | `origin`, `destination` (`lat`, `lon`), `departure` (ISO 8601 with offset), `load_lb`, `interval_miles` |
+| `POST /api/plan` | `origin`, `destination` (`lat`, `lon`), `departure` (ISO 8601 with offset), `load_lb`, `interval_miles`. Answers `409` with `weather_urls` when the browser must fetch the forecasts, then accepts them as `weather` |
 
 ## Interpretation of the rules
 
@@ -71,6 +73,10 @@ frontend/src/              React app, MapLibre map
   and the load weight is not sent to either router; it affects risk only.
 - Long trips use a coarser weather grid to stay within Open-Meteo's free per-minute limit, and the
   app says so. Several large plans within a minute can still hit that limit.
+- Free hosting shares one outbound address between many apps, and Open-Meteo's daily quota is
+  counted per address. When it is used up, forecasts come through the visitor's browser. The server
+  checks their shape and time window but cannot prove they are genuine, so such plans are never
+  cached or shared with other visitors.
 - Departures must fall within the forecast range (about the next 12 days).
 - No hours-of-service breaks: ETAs assume continuous driving.
 - Public OpenStreetMap-based services (Valhalla, OSRM, Photon, OpenFreeMap) and Open-Meteo's free

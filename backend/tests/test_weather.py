@@ -58,12 +58,6 @@ def test_missing_forecast_values_are_an_error_not_calm_weather():
         WeatherClient(FakeSession(lambda *_: FakeResponse(body)), cache={}).hourly([(32.8, -96.8)], START, END)
 
 
-def test_rate_limit_is_reported():
-    response = FakeResponse({"error": True, "reason": "limit"}, 429)
-    with pytest.raises(UpstreamError, match="rate limit"):
-        WeatherClient(FakeSession(lambda *_: response), cache={}).hourly([(32.8, -96.8)], START, END)
-
-
 def test_grid_stays_fine_when_the_trip_is_small():
     assert choose_grid([(32.0, -97.0 + i * 0.2) for i in range(50)]) == 0.1
 

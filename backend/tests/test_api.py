@@ -5,7 +5,7 @@ from django.core.cache import cache
 from rest_framework.test import APIClient
 
 from planner import views
-from planner.clients.errors import NoRouteError, UpstreamError
+from planner.clients.errors import NoRouteError, UpstreamError, WeatherNeeded
 
 
 @pytest.fixture(autouse=True)
@@ -69,3 +69,24 @@ def test_identical_requests_are_served_from_cache(monkeypatch):
 
 def test_short_geocode_queries_return_nothing_without_calling_out():
     assert APIClient().get("/api/geocode?q=ab").json() == {"places": []}
+
+
+def test_a_refused_forecast_asks_the_browser_to_fetch_it(monkeypatch):
+    def refused(*args, **kwargs):
+        raise WeatherNeeded(["https://api.open-meteo.com/v1/forecast?x=1"])
+
+    monkeypatch.setattr(views, "build_plan", refused)
+    response = APIClient().post("/api/plan", payload(), format="json")
+    assert response.status_code == 409
+    assert response.json()["weather_urls"] == ["https://api.open-meteo.com/v1/forecast?x=1"]
+    assert response.json()["error"]
+
+
+def test_plans_built_from_browser_weather_are_never_shared_through_the_cache(monkeypatch):
+    used = []
+    monkeypatch.setattr(views, "build_plan", lambda trip, router, weather: used.append(type(weather)) or {"ok": True})
+    body = payload()
+    relayed = {**body, "weather": [{"url": "https://api.open-meteo.com/v1/forecast?x=1", "body": []}]}
+    APIClient().post("/api/plan", relayed, format="json")
+    APIClient().post("/api/plan", body, format="json")
+    assert used == [views.BrowserForecast, views.WeatherClient]
