@@ -3,6 +3,9 @@
 Compares up to three truck routes using the forecast **at the time the truck will reach each
 point**, applies wind, rain, snow and load rules, and recommends one. React + Django.
 
+**Live app:** https://weather-aware-truck-routing-ruddy.vercel.app (the free server can take about a
+minute to wake).
+
 ## Run locally
 
 Needs Python 3.12+ and Node 22+. No API keys.
