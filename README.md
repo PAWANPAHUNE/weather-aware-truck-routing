@@ -3,6 +3,9 @@
 Compares up to three truck routes using the forecast **at the time the truck will reach each
 point**, applies wind, rain, snow and load rules, and recommends one. React + Django.
 
+Pick origin and destination from a dropdown of common freight cities, or type any city or address
+to search.
+
 **Live app:** https://weather-aware-truck-routing-ruddy.vercel.app (the free server can take about a
 minute to wake).
 
